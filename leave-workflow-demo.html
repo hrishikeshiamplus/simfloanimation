@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leave Workflow Animation</title>
+  <style>
+    :root {
+      --bg: #fcfbff;
+      --panel: rgba(255, 255, 255, 0.92);
+      --stroke: rgba(111, 88, 241, 0.9);
+      --stroke-soft: rgba(111, 88, 241, 0.15);
+      --text: #3c4250;
+      --muted: #666d7d;
+      --line: #ebeaf5;
+      --shadow: 0 24px 50px rgba(114, 89, 236, 0.12), 0 8px 16px rgba(39, 41, 61, 0.05);
+      --radius: 22px;
+      --ease: cubic-bezier(.22, 1, .36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 20% 48%, rgba(117, 92, 240, 0.14), transparent 24%),
+        radial-gradient(circle at 78% 30%, rgba(117, 92, 240, 0.12), transparent 20%),
+        radial-gradient(circle at 65% 78%, rgba(117, 92, 240, 0.10), transparent 24%),
+        linear-gradient(180deg, #ffffff 0%, #fbfaff 100%);
+      color: var(--text);
+      font-family: "Segoe UI", "Inter", Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .scene {
+      position: relative;
+      width: min(1152px, 100vw);
+      aspect-ratio: 3 / 2;
+      transform: scale(var(--scene-scale, 1));
+      transform-origin: center;
+      isolation: isolate;
+    }
+
+    .mac-btn {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 0;
+      padding: 0;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,.5), 0 1px 2px rgba(25, 29, 45, 0.12);
+      transition: filter .18s ease, transform .18s ease, box-shadow .18s ease;
+      cursor: pointer;
+    }
+
+    .mac-btn.close { background: #ff5f57; }
+    .mac-btn.minimize { background: #febc2e; }
+    .mac-btn.maximize { background: #28c840; }
+
+    .mac-btn:hover {
+      filter: brightness(.72);
+      transform: translateY(-1px);
+      box-shadow: inset 0 1px 1px rgba(255,255,255,.35), 0 3px 6px rgba(25, 29, 45, 0.18);
+    }
+
+    .card-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 18px;
+      margin-bottom: 12px;
+    }
+
+    .window-controls {
+      display: flex;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .window-title {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .glow {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 15% 48%, rgba(255, 255, 255, 0.96), transparent 24%),
+        radial-gradient(circle at 59% 48%, rgba(120, 96, 241, 0.07), transparent 32%),
+        radial-gradient(circle at 86% 54%, rgba(120, 96, 241, 0.09), transparent 28%);
+      filter: blur(6px);
+      pointer-events: none;
+    }
+
+    .network {
+      position: absolute;
+      inset: 0;
+      overflow: visible;
+    }
+
+    .network path.base {
+      fill: none;
+      stroke: rgba(111, 88, 241, 0.16);
+      stroke-width: 7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: blur(2px);
+    }
+
+    .network path.active {
+      fill: none;
+      stroke: url(#flow-gradient);
+      stroke-width: 3.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: var(--path-length, 1000);
+      stroke-dashoffset: var(--path-length, 1000);
+      animation: draw 1.6s var(--ease) forwards;
+    }
+
+    .network path#p1.active { animation-delay: .35s; }
+    .network path#p2.active { animation-delay: .58s; }
+    .network path#p3.active { animation-delay: .83s; }
+    .network path#p4.active { animation-delay: 1.08s; }
+    .network path#p5.active { animation-delay: 1.33s; }
+
+    .orbiter {
+      fill: #7b62f6;
+      filter: drop-shadow(0 0 12px rgba(123, 98, 246, 0.55));
+      opacity: 0;
+      animation: fadeIn .15s linear forwards .75s;
+    }
+
+    .card {
+      position: absolute;
+      background: var(--panel);
+      border: 1px solid rgba(233, 232, 244, 0.95);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      transform: translateY(22px) scale(.985);
+      animation: rise .75s var(--ease) forwards;
+    }
+
+    .card.is-closing {
+      pointer-events: none;
+      animation: cardClose .28s ease forwards;
+    }
+
+    .card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,0));
+      pointer-events: none;
+    }
+
+    .card h3,
+    .bubble h1 {
+      margin: 0;
+      font-weight: 600;
+      letter-spacing: -.03em;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--line);
+      margin: 12px 0 10px;
+    }
+
+    .bubble {
+      left: 72px;
+      top: 311px;
+      width: 350px;
+      min-height: 82px;
+      padding: 28px 28px 24px;
+      animation-delay: .06s;
+    }
+
+    .bubble::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: -16px;
+      width: 34px;
+      height: 34px;
+      background: var(--panel);
+      border-left: 1px solid rgba(233, 232, 244, 0.95);
+      border-bottom: 1px solid rgba(233, 232, 244, 0.95);
+      border-bottom-left-radius: 6px;
+      clip-path: polygon(0 0, 100% 0, 0 100%);
+      box-shadow: -10px 18px 24px rgba(114, 89, 236, 0.08);
+    }
+
+    .bubble h1 {
+      font-size: 29px;
+      line-height: 1.1;
+    }
+
+    .manager {
+      top: 62px;
+      left: 724px;
+      width: 262px;
+      padding: 16px 16px 18px;
+      animation-delay: 1s;
+    }
+
+    .portal {
+      top: 252px;
+      left: 704px;
+      width: 304px;
+      padding: 16px 18px;
+      animation-delay: 2s;
+    }
+
+    .team {
+      top: 401px;
+      left: 765px;
+      width: 304px;
+      padding: 14px 16px 16px;
+      animation-delay: 3s;
+    }
+
+    .reminder {
+      top: 576px;
+      left: 562px;
+      width: 232px;
+      padding: 14px 18px;
+      animation-delay: 4s;
+    }
+
+    .attendance {
+      top: 576px;
+      left: 840px;
+      width: 240px;
+      padding: 14px 18px;
+      animation-delay: 5s;
+    }
+
+    .title {
+      font-size: 18px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .ghost-btn,
+    .primary-btn {
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-size: 15px;
+      font-weight: 500;
+      border: 1px solid #e6e4f3;
+      background: #fff;
+      color: #4e5464;
+      box-shadow: 0 4px 10px rgba(30, 34, 64, 0.04);
+      transition: background-color .22s ease, color .22s ease, border-color .22s ease, box-shadow .22s ease, transform .22s ease;
+      cursor: pointer;
+    }
+
+    .ghost-btn:hover,
+    .primary-btn:hover {
+      background: linear-gradient(135deg, #8169fb, #6954e8);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 12px 22px rgba(111, 88, 241, 0.26);
+      transform: translateY(-1px);
+    }
+
+    .portal-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 15px;
+      color: #555b69;
+    }
+
+    .tag-btn {
+      border: 1px solid #e8e6f4;
+      border-radius: 7px;
+      background: #fff;
+      color: #6a7080;
+      padding: 7px 13px;
+      font-size: 14px;
+      font-weight: 600;
+      transition: background-color .22s ease, color .22s ease, border-color .22s ease, box-shadow .22s ease, transform .22s ease;
+      cursor: pointer;
+    }
+
+    .tag-btn:hover {
+      background: linear-gradient(135deg, #8169fb, #6954e8);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 12px 22px rgba(111, 88, 241, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .window-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .window-bar .stub {
+      width: 48px;
+      height: 6px;
+      border-radius: 999px;
+      background: #ecebf5;
+    }
+
+    .window-bar .dots {
+      margin-left: auto;
+      display: flex;
+      gap: 8px;
+    }
+
+    .window-bar .dots span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ecebf5;
+    }
+
+    .chat-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 42px;
+      margin: 12px 0 16px;
+      color: #555b69;
+    }
+
+    .handle {
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .typed {
+      white-space: nowrap;
+      overflow: hidden;
+      width: 0;
+      border-right: 2px solid rgba(111, 88, 241, 0.5);
+      animation:
+        typing 2.2s steps(28, end) forwards 3.5s,
+        caret .8s steps(1, end) infinite 3.5s;
+    }
+
+    .submit-row {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .primary-btn {
+      border: 1px solid #e6e4f3;
+      color: #4e5464;
+      background: #fff;
+      box-shadow: 0 4px 10px rgba(30, 34, 64, 0.04);
+      animation: pulse 2.3s ease-in-out infinite 5.2s;
+    }
+
+    .calendar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .grid {
+      width: 94px;
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid #ecebf5;
+      background: #fbfbfe;
+    }
+
+    .grid .head,
+    .grid .row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+
+    .grid .head span,
+    .grid .row span {
+      height: 8px;
+      border-radius: 2px;
+      background: #d8dbe8;
+    }
+
+    .grid .head span:nth-child(2),
+    .grid .row:nth-child(3) span:first-child {
+      background: #8c78f8;
+    }
+
+    .shimmer {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .shimmer::after {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: linear-gradient(110deg, transparent 42%, rgba(255,255,255,.75) 50%, transparent 58%);
+      transform: translateX(-110%);
+      animation: sweep 5.2s linear infinite 2.4s;
+    }
+
+    @keyframes draw {
+      to { stroke-dashoffset: 0; }
+    }
+
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(22px) scale(.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes cardClose {
+      from {
+        opacity: 1;
+        transform: scale(1);
+      }
+      to {
+        opacity: 0;
+        transform: translateY(-10px) scale(.96);
+      }
+    }
+
+    @keyframes fadeIn {
+      to { opacity: 1; }
+    }
+
+    @keyframes typing {
+      to { width: 25ch; }
+    }
+
+    @keyframes caret {
+      50% { border-color: transparent; }
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    @keyframes sweep {
+      to { transform: translateX(115%); }
+    }
+
+    @media (max-width: 1180px) {
+      .scene {
+        --scene-scale: .92;
+      }
+    }
+
+    @media (max-width: 1040px) {
+      .scene {
+        --scene-scale: .8;
+      }
+    }
+
+    @media (max-width: 900px) {
+      body {
+        overflow: auto;
+      }
+
+      .scene {
+        width: 1152px;
+        margin: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="scene" aria-label="Animated leave workflow demo">
+    <div class="glow"></div>
+
+    <svg class="network" viewBox="0 0 1152 768" aria-hidden="true">
+      <defs>
+        <linearGradient id="flow-gradient" x1="420" y1="330" x2="1020" y2="640" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#7459f1"></stop>
+          <stop offset="1" stop-color="#6a57e8"></stop>
+        </linearGradient>
+      </defs>
+
+      <path class="base" d="M422 359H478C490 359 500 349 500 337V274C500 261 511 250 524 250H613C625 250 635 240 635 228V171C635 158 646 147 659 147H724"></path>
+      <path class="base" d="M422 359H560C572 359 582 349 582 337V340C582 327 593 317 606 317H704"></path>
+      <path class="base" d="M422 359H506C519 359 529 369 529 382V417C529 430 540 440 553 440H765"></path>
+      <path class="base" d="M422 359H488C501 359 511 369 511 382V576C511 589 522 600 535 600H562"></path>
+      <path class="base" d="M794 620H840"></path>
+
+      <path id="p1" class="active" d="M422 359H478C490 359 500 349 500 337V274C500 261 511 250 524 250H613C625 250 635 240 635 228V171C635 158 646 147 659 147H724"></path>
+      <path id="p2" class="active" d="M422 359H560C572 359 582 349 582 337V340C582 327 593 317 606 317H704"></path>
+      <path id="p3" class="active" d="M422 359H506C519 359 529 369 529 382V417C529 430 540 440 553 440H765"></path>
+      <path id="p4" class="active" d="M422 359H488C501 359 511 369 511 382V576C511 589 522 600 535 600H562"></path>
+      <path id="p5" class="active" d="M794 620H840"></path>
+
+      <circle class="orbiter" r="5">
+        <animateMotion dur="3.8s" begin=".85s" repeatCount="indefinite">
+          <mpath href="#p1"></mpath>
+        </animateMotion>
+      </circle>
+      <circle class="orbiter" r="5">
+        <animateMotion dur="3.4s" begin="1.2s" repeatCount="indefinite">
+          <mpath href="#p2"></mpath>
+        </animateMotion>
+      </circle>
+      <circle class="orbiter" r="5">
+        <animateMotion dur="3.1s" begin="1.55s" repeatCount="indefinite">
+          <mpath href="#p3"></mpath>
+        </animateMotion>
+      </circle>
+      <circle class="orbiter" r="5">
+        <animateMotion dur="3.9s" begin="1.95s" repeatCount="indefinite">
+          <mpath href="#p4"></mpath>
+        </animateMotion>
+      </circle>
+    </svg>
+
+    <section class="card bubble">
+      <h1>I need leave this Friday.</h1>
+      <div class="shimmer"></div>
+    </section>
+
+    <section class="card manager">
+      <div class="card-topbar">
+        <div class="window-controls" aria-hidden="true">
+          <button class="mac-btn close" type="button" tabindex="-1"></button>
+          <button class="mac-btn minimize" type="button" tabindex="-1"></button>
+          <button class="mac-btn maximize" type="button" tabindex="-1"></button>
+        </div>
+        <h3 class="title window-title">Manager Approval</h3>
+      </div>
+      <div class="divider"></div>
+      <div class="actions">
+        <button class="ghost-btn" type="button">Approve</button>
+        <button class="ghost-btn" type="button">Reject</button>
+      </div>
+      <div class="shimmer"></div>
+    </section>
+
+    <section class="card portal">
+      <div class="card-topbar">
+        <div class="window-controls" aria-hidden="true">
+          <button class="mac-btn close" type="button" tabindex="-1"></button>
+          <button class="mac-btn minimize" type="button" tabindex="-1"></button>
+          <button class="mac-btn maximize" type="button" tabindex="-1"></button>
+        </div>
+        <h3 class="title window-title">HR Leave Portal</h3>
+      </div>
+      <div class="divider"></div>
+      <div class="portal-row">
+        <span>April 26 - Full Day Leave</span>
+        <button class="tag-btn" type="button">Submit</button>
+      </div>
+      <div class="shimmer"></div>
+    </section>
+
+    <section class="card team">
+      <div class="window-bar">
+        <div class="window-controls" aria-hidden="true">
+          <button class="mac-btn close" type="button" tabindex="-1"></button>
+          <button class="mac-btn minimize" type="button" tabindex="-1"></button>
+          <button class="mac-btn maximize" type="button" tabindex="-1"></button>
+        </div>
+        <span class="stub"></span>
+        <div class="dots">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="chat-row">
+        <span class="handle">@team</span>
+        <span class="typed">I need...leave this Friday.</span>
+      </div>
+      <div class="submit-row">
+        <button class="primary-btn" type="button">Submit</button>
+      </div>
+      <div class="shimmer"></div>
+    </section>
+
+    <section class="card reminder">
+      <div class="card-topbar">
+        <div class="window-controls" aria-hidden="true">
+          <button class="mac-btn close" type="button" tabindex="-1"></button>
+          <button class="mac-btn minimize" type="button" tabindex="-1"></button>
+          <button class="mac-btn maximize" type="button" tabindex="-1"></button>
+        </div>
+        <h3 class="title window-title">Reminder</h3>
+      </div>
+      <div class="divider"></div>
+      <div class="muted">Follow-up with approval</div>
+      <div class="shimmer"></div>
+    </section>
+
+    <section class="card attendance">
+      <div class="card-topbar">
+        <div class="window-controls" aria-hidden="true">
+          <button class="mac-btn close" type="button" tabindex="-1"></button>
+          <button class="mac-btn minimize" type="button" tabindex="-1"></button>
+          <button class="mac-btn maximize" type="button" tabindex="-1"></button>
+        </div>
+        <h3 class="title window-title">Attendance System</h3>
+      </div>
+      <div class="divider"></div>
+      <div class="calendar">
+        <div class="grid" aria-hidden="true">
+          <div class="head"><span></span><span></span><span></span><span></span><span></span></div>
+          <div class="row"><span></span><span></span><span></span><span></span><span></span></div>
+          <div class="row"><span></span><span></span><span></span><span></span><span></span></div>
+          <div class="row"><span></span><span></span><span></span><span></span><span></span></div>
+        </div>
+        <button class="tag-btn" type="button">Leave Entry</button>
+      </div>
+      <div class="shimmer"></div>
+    </section>
+  </main>
+
+  <script>
+    const paths = document.querySelectorAll(".network path.active");
+    for (const path of paths) {
+      path.style.setProperty("--path-length", path.getTotalLength());
+    }
+
+    const closeButtons = document.querySelectorAll(".card .mac-btn.close");
+    for (const button of closeButtons) {
+      button.addEventListener("click", () => {
+        const card = button.closest(".card");
+        if (!card || card.classList.contains("is-closing")) {
+          return;
+        }
+        card.classList.add("is-closing");
+        window.setTimeout(() => {
+          card.hidden = true;
+        }, 280);
+      });
+    }
+
+    const scene = document.querySelector(".scene");
+    const setSceneScale = () => {
+      if (window.innerWidth > 900) {
+        scene.style.removeProperty("--scene-scale");
+        return;
+      }
+      const scale = Math.min(window.innerWidth / 1180, 1);
+      scene.style.setProperty("--scene-scale", String(scale));
+    };
+
+    setSceneScale();
+    window.addEventListener("resize", setSceneScale);
+  </script>
+</body>
+</html>
